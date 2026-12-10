@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<title>Data Peserta SIMAKSI</title>
+<meta name="robots" content="noindex,nofollow">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>
+:root{--bg:#f6f7f4;--surface:#fff;--text:#1d2a24;--muted:#6a766f;--accent:#1f6f4a;--accent-text:#fff;--border:#dfe4de;--shadow:rgba(0,0,0,.18)}
+@media (prefers-color-scheme:dark){:root{--bg:#121815;--surface:#1b241f;--text:#e8eee9;--muted:#94a39a;--accent:#4cc38a;--accent-text:#0b1a12;--border:#2c3a32;--shadow:rgba(0,0,0,.6)}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:15px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+main{max-width:760px;margin:0 auto;padding:20px 16px 40px}
+h1{font-size:1.35rem;margin:0 0 4px}
+.sub{color:var(--muted);margin:0 0 18px;font-size:.9rem}
+.card{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:16px}
+label{display:block;font-weight:600;margin-bottom:6px}
+.row{display:flex;gap:10px;flex-wrap:wrap}
+input{flex:1 1 180px;min-width:0;padding:10px 12px;font:inherit;color:var(--text);background:var(--bg);border:1px solid var(--border);border-radius:8px}
+button{font:inherit;cursor:pointer;border-radius:8px;border:1px solid var(--accent);padding:10px 18px;background:var(--accent);color:var(--accent-text);font-weight:600}
+button:disabled{opacity:.6;cursor:wait}
+button.ghost{background:transparent;color:var(--accent);padding:6px 12px}
+button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.hint{color:var(--muted);font-size:.82rem;margin-top:8px;min-height:1.2em}
+#out{margin-top:18px}
+.sum{margin:0 0 10px;font-weight:600}
+.empty{color:var(--muted);text-align:center;padding:28px 8px}
+.tw{overflow-x:auto}
+table{width:100%;border-collapse:collapse;background:var(--surface);border:1px solid var(--border);border-radius:12px;overflow:hidden}
+th,td{padding:10px 12px;text-align:left;border-bottom:1px solid var(--border);white-space:nowrap}
+th{font-size:.78rem;text-transform:uppercase;letter-spacing:.04em;color:var(--muted)}
+tr:last-child td{border-bottom:0}
+#ov{position:fixed;inset:0;background:var(--shadow);display:none;align-items:flex-start;justify-content:center;padding:16px 12px;overflow-y:auto;z-index:10}
+#ov.on{display:flex}
+.dlg{background:var(--bg);border-radius:14px;width:100%;max-width:640px;border:1px solid var(--border)}
+.dh{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:14px 16px;border-bottom:1px solid var(--border);background:var(--surface);border-radius:14px 14px 0 0}
+.dh h2{font-size:1rem;margin:0;word-break:break-all}
+.db{padding:14px;display:grid;gap:12px}
+.pc{background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:12px 14px}
+.pc h3{margin:0 0 8px;font-size:.8rem;color:var(--accent);text-transform:uppercase;letter-spacing:.05em}
+dl{margin:0;display:grid;grid-template-columns:minmax(110px,32%) 1fr;gap:6px 12px}
+dt{color:var(--muted);font-size:.85rem}
+dd{margin:0;word-break:break-word}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<main>
+<div class="card" id="gate">
+<h1>Data Peserta SIMAKSI</h1>
+<p class="sub">Halaman ini dilindungi kode akses.</p>
+<label for="kode">Kode akses</label>
+<div class="row"><input type="password" id="kode" autocomplete="off"><button type="button" id="buka">Buka</button></div>
+<div class="hint" id="err" role="status"></div>
+</div>
+<div id="app" hidden>
+<h1>Data Peserta SIMAKSI</h1>
+<p class="sub">Data langsung dari database. Hanya booking dengan status SIMAKSI sukses.</p>
+<div class="card">
+<label for="tgl">Tanggal Berangkat Trip</label>
+<div class="row"><input type="date" id="tgl"><button type="button" id="cari">Search</button></div>
+</div>
+<div id="out"></div>
+</div>
+</main>
+<div id="ov" role="dialog" aria-modal="true" aria-labelledby="jd">
+<div class="dlg">
+<div class="dh"><h2 id="jd"></h2><button type="button" class="ghost" id="tutup">Tutup</button></div>
+<div class="db" id="isi"></div>
+</div>
+</div>
+<script>
+(function(){
+var code='';
+function $(i){return document.getElementById(i);}
+var tgl=$('tgl'),out=$('out'),ov=$('ov'),isi=$('isi'),jd=$('jd'),btn=$('cari'),err=$('err');
+function fmt(k){var p=k.split('-');return new Date(+p[0],+p[1]-1,+p[2]).toLocaleDateString('id-ID',{weekday:'long',day:'numeric',month:'long',year:'numeric'});}
+function el(t,c,x){var e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e;}
+function clean(s){return (s==null?'':String(s)).replace(/\s*\n\s*/g,' ').replace(/\s+/g,' ').trim();}
+async function api(date){
+var r=await fetch('/api/simaksi',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({code:code,date:date||''})});
+var j={};try{j=await r.json();}catch(e){}
+if(r.status===401){var e=new Error('code');e.code=401;throw e;}
+if(!r.ok)throw new Error('http');
+return j;
+}
+function kunci(msg){code='';out.textContent='';$('app').hidden=true;$('gate').hidden=false;$('kode').value='';err.textContent=msg||'';}
+async function masuk(){
+var k=$('kode').value.trim();
+if(!k){err.textContent='Masukkan kode akses.';return;}
+code=k;err.textContent='Memeriksa kode...';
+try{await api('');}catch(e){code='';err.textContent=e.code===401?'Kode salah. Coba lagi.':'Gagal terhubung. Coba lagi.';return;}
+err.textContent='';$('gate').hidden=true;$('app').hidden=false;
+}
+async function cari(){
+out.textContent='';
+var k=tgl.value;
+if(!k){out.appendChild(el('div','empty','Pilih tanggal dulu, lalu tekan Search.'));return;}
+btn.disabled=true;btn.textContent='Memuat...';
+try{
+var j=await api(k);
+tampil(k,j.rows||[],j.at);
+}catch(e){
+if(e.code===401){kunci('Kode akses berubah. Masukkan kode yang baru.');return;}
+out.appendChild(el('div','empty','Gagal mengambil data. Coba lagi.'));
+}finally{btn.disabled=false;btn.textContent='Search';}
+}
+function tampil(k,rows,at){
+if(!rows.length){out.appendChild(el('div','empty','Tidak ada booking SIMAKSI sukses pada '+fmt(k)+'.'));return;}
+var pax=0;rows.forEach(function(r){pax+=r[1].length;});
+var jam=at?new Date(at).toLocaleTimeString('id-ID',{hour:'2-digit',minute:'2-digit'}):'';
+out.appendChild(el('p','sum',fmt(k)+': '+rows.length+' booking, '+pax+' peserta'+(jam?' (diperbarui '+jam+')':'')));
+var w=el('div','tw'),t=el('table'),h=el('thead'),hr=el('tr');
+['No','Booking ID','PIC','Peserta',''].forEach(function(x){hr.appendChild(el('th',null,x));});
+h.appendChild(hr);t.appendChild(h);
+var b=el('tbody');
+rows.forEach(function(r,i){
+var tr=el('tr');
+tr.appendChild(el('td',null,i+1));
+tr.appendChild(el('td',null,r[0]));
+tr.appendChild(el('td',null,clean(r[1][0][0])));
+tr.appendChild(el('td',null,r[1].length));
+var td=el('td'),bt=el('button',null,'Lihat Data');bt.type='button';
+bt.addEventListener('click',function(){buka(k,r);});
+td.appendChild(bt);tr.appendChild(td);b.appendChild(tr);
+});
+t.appendChild(b);w.appendChild(t);out.appendChild(w);
+}
+function buka(k,r){
+isi.textContent='';
+jd.textContent='Detail Peserta: '+r[0];
+r[1].forEach(function(p,i){
+var c=el('div','pc');c.appendChild(el('h3',null,'Peserta '+(i+1)));
+var dl=el('dl');
+var alamat=[p[6],p[7],p[8]].map(clean).filter(Boolean).join(', ');
+[['Tanggal Berangkat Trip',fmt(k)],['Nama',clean(p[0])],['MP & Package',clean(p[1])+' | '+clean(p[2])],['NIK',clean(p[3])],['No. HP',clean(p[4])],['No. Darurat',clean(p[5])],['Alamat',alamat||'-']].forEach(function(f){
+dl.appendChild(el('dt',null,f[0]));dl.appendChild(el('dd',null,f[1]||'-'));
+});
+c.appendChild(dl);isi.appendChild(c);
+});
+ov.classList.add('on');ov.scrollTop=0;
+}
+function tutup(){ov.classList.remove('on');}
+$('buka').addEventListener('click',masuk);
+$('kode').addEventListener('keydown',function(e){if(e.key==='Enter')masuk();});
+btn.addEventListener('click',cari);
+tgl.addEventListener('keydown',function(e){if(e.key==='Enter')cari();});
+$('tutup').addEventListener('click',tutup);
+ov.addEventListener('click',function(e){if(e.target===ov)tutup();});
+document.addEventListener('keydown',function(e){if(e.key==='Escape')tutup();});
+})();
+</script>
+</body>
+</html>
